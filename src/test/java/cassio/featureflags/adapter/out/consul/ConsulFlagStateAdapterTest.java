@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConsulFlagStateAdapterTest {
 
     private static final String MANAGEMENT_TOKEN = "root";
-    private static final List<String> ENVIRONMENTS = List.of("dev", "hml", "prod");
+    private static final List<String> ENVIRONMENTS = List.of("dev", "staging", "prod");
 
     @Container
     static final ConsulContainer CONSUL = new ConsulContainer("hashicorp/consul:2.0.4")
@@ -112,14 +112,14 @@ class ConsulFlagStateAdapterTest {
 
         assertThat(serviceKeys()).containsOnly(
                 Map.entry("dev/all-envs", "{\"enabled\":true}"),
-                Map.entry("hml/all-envs", "{\"enabled\":true}"),
+                Map.entry("staging/all-envs", "{\"enabled\":true}"),
                 Map.entry("prod/all-envs", "{\"enabled\":true}"),
                 Map.entry("dev/dev-and-qa", "{\"enabled\":true}"),
                 Map.entry("qa/dev-and-qa", "{\"enabled\":true}"),
-                Map.entry("hml/dev-and-qa", "{\"enabled\":false}"),
+                Map.entry("staging/dev-and-qa", "{\"enabled\":false}"),
                 Map.entry("prod/dev-and-qa", "{\"enabled\":false}"),
                 Map.entry("dev/switched-off", "{\"enabled\":false}"),
-                Map.entry("hml/switched-off", "{\"enabled\":false}"),
+                Map.entry("staging/switched-off", "{\"enabled\":false}"),
                 Map.entry("prod/switched-off", "{\"enabled\":false}"));
     }
 
@@ -128,7 +128,7 @@ class ConsulFlagStateAdapterTest {
         adapter.save(flag("new-checkout", true, Map.of("qa", true)));
         adapter.save(flag("new-checkout", true, Map.of("dev", true)));
 
-        assertThat(serviceKeys()).containsOnlyKeys("dev/new-checkout", "hml/new-checkout", "prod/new-checkout");
+        assertThat(serviceKeys()).containsOnlyKeys("dev/new-checkout", "staging/new-checkout", "prod/new-checkout");
     }
 
     @Test
@@ -138,7 +138,7 @@ class ConsulFlagStateAdapterTest {
 
         adapter.remove(flag("new-checkout", true, Map.of()));
 
-        assertThat(serviceKeys()).containsOnlyKeys("dev/new-checkout-v2", "hml/new-checkout-v2", "prod/new-checkout-v2");
+        assertThat(serviceKeys()).containsOnlyKeys("dev/new-checkout-v2", "staging/new-checkout-v2", "prod/new-checkout-v2");
     }
 
     @Test
@@ -153,10 +153,10 @@ class ConsulFlagStateAdapterTest {
 
         assertThat(serviceKeys()).containsOnly(
                 Map.entry("dev/unchanged", "{\"enabled\":true}"),
-                Map.entry("hml/unchanged", "{\"enabled\":true}"),
+                Map.entry("staging/unchanged", "{\"enabled\":true}"),
                 Map.entry("prod/unchanged", "{\"enabled\":true}"),
                 Map.entry("dev/outdated", "{\"enabled\":true}"),
-                Map.entry("hml/outdated", "{\"enabled\":true}"),
+                Map.entry("staging/outdated", "{\"enabled\":true}"),
                 Map.entry("prod/outdated", "{\"enabled\":true}"));
         assertThat(modifyIndex("dev/unchanged")).isEqualTo(unchangedIndex);
     }
@@ -197,7 +197,7 @@ class ConsulFlagStateAdapterTest {
         assertThat(serviceKeys()).isEmpty();
         assertThat(serviceKeys(otherWorkspace)).containsOnly(
                 Map.entry("dev/new-checkout", "{\"enabled\":false}"),
-                Map.entry("hml/new-checkout", "{\"enabled\":false}"),
+                Map.entry("staging/new-checkout", "{\"enabled\":false}"),
                 Map.entry("prod/new-checkout", "{\"enabled\":false}"));
     }
 
@@ -210,7 +210,7 @@ class ConsulFlagStateAdapterTest {
         var legacy = admin.get().uri("/v1/kv/feature-flags/" + service + "/?recurse")
                 .exchange((request, response) -> response.getStatusCode().value());
         assertThat(legacy).isEqualTo(404);
-        assertThat(serviceKeys()).containsOnlyKeys("dev/current", "hml/current", "prod/current");
+        assertThat(serviceKeys()).containsOnlyKeys("dev/current", "staging/current", "prod/current");
     }
 
     @Test
