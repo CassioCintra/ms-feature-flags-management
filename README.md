@@ -56,7 +56,7 @@ Swagger UI disponível em:
 http://localhost:8081/feature-flag/v1
 ```
 
-Todas as rotas exigem JWT válido no header `Authorization: Bearer <token>`.
+Todas as rotas exigem JWT válido no header `Authorization: Bearer <token>`, com a claim `workspace_id`. Criar, alterar e remover flags exige também a claim `role` com `EDITOR` ou `ADMIN`; `VIEWER` e aplicações só leem e avaliam.
 
 ### Endpoints
 

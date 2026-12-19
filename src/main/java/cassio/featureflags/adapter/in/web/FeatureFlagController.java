@@ -6,12 +6,14 @@ import cassio.featureflags.adapter.in.web.request.PatchFlagRequest;
 import cassio.featureflags.adapter.in.web.response.EvaluationResponse;
 import cassio.featureflags.adapter.in.web.response.FeatureFlagResponse;
 import cassio.featureflags.adapter.in.web.response.ServiceFlagsResponse;
+import cassio.featureflags.adapter.in.web.security.MinimumRole;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase.CreateFlagCommand;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase.ListFlagsQuery;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase.PatchFlagCommand;
 import cassio.featureflags.domain.EvaluationContext;
 import cassio.featureflags.domain.FlagType;
+import cassio.featureflags.domain.WorkspaceRole;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ public class FeatureFlagController {
 
     private final FeatureFlagUseCase useCase;
 
+    @MinimumRole(WorkspaceRole.EDITOR)
     @PostMapping("/flags")
     public ResponseEntity<FeatureFlagResponse> create(@RequestBody CreateFlagRequest request) {
         log.info("Creating flag [flagName={}, service={}]", request.flagName(), request.serviceName());
@@ -56,6 +59,7 @@ public class FeatureFlagController {
         return ResponseEntity.ok(response);
     }
 
+    @MinimumRole(WorkspaceRole.EDITOR)
     @PatchMapping("/flags/{key}")
     public ResponseEntity<FeatureFlagResponse> patch(
             @PathVariable String key,
@@ -71,6 +75,7 @@ public class FeatureFlagController {
         return ResponseEntity.ok(response);
     }
 
+    @MinimumRole(WorkspaceRole.EDITOR)
     @DeleteMapping("/flags/{key}")
     public ResponseEntity<Void> delete(@PathVariable String key) {
         log.info("Deleting flag [key={}]", key);

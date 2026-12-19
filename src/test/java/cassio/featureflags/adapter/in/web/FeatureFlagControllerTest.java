@@ -1,10 +1,12 @@
 package cassio.featureflags.adapter.in.web;
 
+import cassio.featureflags.adapter.in.web.config.MethodSecurityConfig;
 import cassio.featureflags.adapter.in.web.config.SecurityConfig;
 import cassio.featureflags.adapter.in.web.filter.CorrelatorFilter;
 import cassio.featureflags.adapter.in.web.request.CreateFlagRequest;
 import cassio.featureflags.adapter.in.web.request.EvaluateBatchRequest;
 import cassio.featureflags.adapter.in.web.request.PatchFlagRequest;
+import cassio.featureflags.adapter.in.web.security.MinimumRole;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase;
 import cassio.featureflags.application.port.in.FeatureFlagUseCase.ServiceInfo;
 import cassio.featureflags.domain.EvaluationResult;
@@ -17,19 +19,31 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -39,7 +53,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(FeatureFlagController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, CorrelatorFilter.class})
+@Import({SecurityConfig.class, MethodSecurityConfig.class, GlobalExceptionHandler.class, CorrelatorFilter.class})
 class FeatureFlagControllerTest {
 
     private static final UUID WORKSPACE = UUID.fromString("7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70");
@@ -57,11 +71,26 @@ class FeatureFlagControllerTest {
 
     @BeforeEach
     void authenticateWithWorkspace() {
+        givenToken("editor", "EDITOR");
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(correlatorFilter)
                 .apply(springSecurity())
-                .defaultRequest(get("/").with(jwt().jwt(token -> token.claim("workspace_id", WORKSPACE.toString()))))
+                .defaultRequest(get("/").header("Authorization", "Bearer editor"))
                 .build();
+    }
+
+    private void givenToken(String value, String role) {
+        var token = Jwt.withTokenValue(value).header("alg", "none").subject("ana")
+                .claim("workspace_id", WORKSPACE.toString());
+        if (role != null) token.claim("role", role);
+        when(jwtDecoder.decode(value)).thenReturn(token.build());
+    }
+
+    private static Stream<MockHttpServletRequestBuilder> writeRequests() {
+        return Stream.of(
+                post("/flags").contentType(MediaType.APPLICATION_JSON).content("{\"flagName\":\"f\",\"serviceName\":\"s\",\"type\":\"BOOLEAN\"}"),
+                patch("/flags/f").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"),
+                delete("/flags/f"));
     }
 
     private final ObjectMapper objectMapper = new ObjectMapper()
@@ -70,6 +99,13 @@ class FeatureFlagControllerTest {
 
     @MockitoBean
     private FeatureFlagUseCase useCase;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
 
     private FeatureFlag flag(Long id, String name, String svc, FlagType type, boolean enabled) {
         return FeatureFlag.builder()
@@ -276,6 +312,61 @@ class FeatureFlagControllerTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(useCase);
+    }
+
+    // ── Papéis ────────────────────────────────────────────────────────────────
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"VIEWER", "OWNER"})
+    void shouldReturn403WhenChangingFlagsWithoutTheEditorRole(String role) throws Exception {
+        givenToken("reader", role);
+
+        for (var request : writeRequests().toList()) {
+            anonymousMockMvc.perform(request.header("Authorization", "Bearer reader"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.status").value(403));
+        }
+
+        verifyNoInteractions(useCase);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EDITOR", "ADMIN"})
+    void shouldAllowEditorsAndAdminsToDeleteFlags(String role) throws Exception {
+        givenToken("writer", role);
+
+        anonymousMockMvc.perform(delete("/flags/f").header("Authorization", "Bearer writer"))
+                .andExpect(status().isNoContent());
+
+        verify(useCase).delete("f");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "VIEWER")
+    void shouldAllowReadingAndEvaluatingWithoutTheEditorRole(String role) throws Exception {
+        givenToken("reader", role);
+        when(useCase.evaluateBatch(any(), any())).thenReturn(Map.of());
+
+        anonymousMockMvc.perform(get("/flags").header("Authorization", "Bearer reader")).andExpect(status().isOk());
+        anonymousMockMvc.perform(get("/services").header("Authorization", "Bearer reader")).andExpect(status().isOk());
+        anonymousMockMvc.perform(post("/flags/evaluate-batch").header("Authorization", "Bearer reader")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keys\":[\"f\"],\"userId\":\"u\",\"env\":\"prod\",\"attributes\":{}}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldDeclareMinimumRoleOnEveryWriteRoute() {
+        var unprotected = mappings.getHandlerMethods().entrySet().stream()
+                .filter(route -> route.getValue().getBeanType() == FeatureFlagController.class)
+                .filter(route -> !route.getKey().getMethodsCondition().getMethods().equals(Set.of(RequestMethod.GET)))
+                .filter(route -> !route.getValue().hasMethodAnnotation(MinimumRole.class))
+                .flatMap(route -> route.getKey().getPatternValues().stream())
+                .toList();
+
+        assertThat(unprotected).containsExactly("/flags/evaluate-batch");
     }
 
     // ── Request errors ────────────────────────────────────────────────────────
