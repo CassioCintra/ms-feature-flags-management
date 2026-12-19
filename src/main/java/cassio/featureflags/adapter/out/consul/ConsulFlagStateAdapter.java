@@ -33,7 +33,7 @@ public class ConsulFlagStateAdapter implements FlagStateStore {
 
     @Override
     public void save(FeatureFlag flag) {
-        ensureReadPolicy(flag.getWorkspaceId());
+        grantReadAccess(flag.getWorkspaceId());
         sync(entriesOf(flag), currentEntriesOf(flag));
     }
 
@@ -44,13 +44,14 @@ public class ConsulFlagStateAdapter implements FlagStateStore {
 
     @Override
     public void replaceAll(List<FeatureFlag> flags) {
-        flags.stream().map(FeatureFlag::getWorkspaceId).distinct().forEach(this::ensureReadPolicy);
+        flags.stream().map(FeatureFlag::getWorkspaceId).distinct().forEach(this::grantReadAccess);
         var desired = new HashMap<String, String>();
         flags.forEach(flag -> desired.putAll(entriesOf(flag)));
         sync(desired, consul.read(ROOT));
     }
 
-    private void ensureReadPolicy(UUID workspaceId) {
+    @Override
+    public void grantReadAccess(UUID workspaceId) {
         if (workspacesWithReadPolicy.contains(workspaceId)) return;
         consul.ensurePolicy(READ_POLICY_PREFIX + workspaceId,
                 "key_prefix \"" + ROOT + workspaceId + "/\" { policy = \"read\" }");

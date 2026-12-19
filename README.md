@@ -69,6 +69,7 @@ Todas as rotas exigem JWT válido no header `Authorization: Bearer <token>`, com
 | `GET`    | `/flags/{key}/evaluate`     | Avalia uma flag para um contexto               |
 | `POST`   | `/flags/evaluate-batch`     | Avalia múltiplas flags (usado pelo SDK)        |
 | `GET`    | `/services`                 | Lista serviços registrados e suas flags        |
+| `PUT`    | `/internal/workspaces/{id}/read-access` | Garante a leitura das flags no Consul. Só para o `ms-workspace-management` (escopo `applications:manage`); o gateway recusa |
 
 ### Exemplos
 
