@@ -40,7 +40,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAPSERVERS:localhost:9094}
 
 feature-flag:
-  environments: ${FEATURE_FLAG_ENVIRONMENTS:dev,hml,prod}
+  environments: ${FEATURE_FLAG_ENVIRONMENTS:dev,staging,prod}
   consul:
     url: ${CONSUL_URL:http://localhost:8500}
     auth-method: ms-auth
