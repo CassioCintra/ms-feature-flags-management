@@ -124,6 +124,16 @@ class ConsulFlagStateAdapterTest {
     }
 
     @Test
+    void grantsReadAccessToAWorkspaceWithoutFlags() {
+        adapter.grantReadAccess(workspace);
+        adapter.grantReadAccess(workspace);
+
+        var policy = admin.get().uri("/v1/acl/policy/name/{name}", "flags-read-" + workspace)
+                .retrieve().body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        assertThat(policy.get("Rules")).isEqualTo("key_prefix \"feature-flags/" + workspace + "/\" { policy = \"read\" }");
+    }
+
+    @Test
     void removesEnvironmentsThatTheFlagNoLongerHas() {
         adapter.save(flag("new-checkout", true, Map.of("qa", true)));
         adapter.save(flag("new-checkout", true, Map.of("dev", true)));
