@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.With;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +30,18 @@ public class FeatureFlag {
 
     public FeatureFlag toggleEnabled(boolean enabled) {
         return this.withEnabled(enabled);
+    }
+
+    public FeatureFlag withEnvironmentState(String env, boolean active, Collection<String> knownEnvironments) {
+        var states = new HashMap<String, Boolean>();
+        knownEnvironments.forEach(known -> states.put(known, resolveActiveState(known)));
+        if (environments != null) environments.keySet().forEach(own -> states.put(own, resolveActiveState(own)));
+        states.put(env, active);
+        return toBuilder().environments(states).enabled(enabled || active).build();
+    }
+
+    public boolean hasEnvironment(String env) {
+        return environments != null && environments.containsKey(env);
     }
 
     public EvaluationResult evaluate(EvaluationContext context) {

@@ -9,4 +9,8 @@ public class FeatureFlagNotFoundException extends RuntimeException {
     public static FeatureFlagNotFoundException notFound(String key) {
         return new FeatureFlagNotFoundException("Feature flag not found: " + key);
     }
+
+    public static FeatureFlagNotFoundException environmentNotFound(String env) {
+        return new FeatureFlagNotFoundException("Environment not found: " + env);
+    }
 }

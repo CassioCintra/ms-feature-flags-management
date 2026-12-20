@@ -19,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,14 +46,14 @@ class FeatureFlagServiceTest {
     @Mock
     private ApplicationEventPublisher applicationEvents;
 
-    @InjectMocks
     private FeatureFlagService service;
 
     private static final String ACTOR_ID = "user-123";
     private static final UUID WORKSPACE = UUID.fromString("7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70");
 
     @BeforeEach
-    void setUpTenantContext() {
+    void setUp() {
+        service = new FeatureFlagService(repository, eventPublisher, applicationEvents, List.of("dev", "staging", "prod"));
         TenantContext.set(ACTOR_ID, "user@test.com", "Test User", WORKSPACE);
     }
 
@@ -147,7 +146,7 @@ class FeatureFlagServiceTest {
         FeatureFlag updated = existing.toBuilder().rollout(50).type(FlagType.ROLLOUT).build();
         PatchFlagCommand cmd = new PatchFlagCommand(FlagType.ROLLOUT, 50, null, null, null, null, null);
 
-        when(repository.findByFlagName(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenReturn(updated);
 
         service.patch("my-flag", cmd);
@@ -162,7 +161,7 @@ class FeatureFlagServiceTest {
         FeatureFlag toggled = existing.toggleEnabled(true);
         PatchFlagCommand cmd = new PatchFlagCommand(null, null, null, null, null, null, true);
 
-        when(repository.findByFlagName(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenReturn(toggled);
 
         service.patch("my-flag", cmd);
@@ -173,10 +172,54 @@ class FeatureFlagServiceTest {
 
     @Test
     void shouldThrowWhenPatchingNonExistentFlag() {
-        when(repository.findByFlagName(WORKSPACE, "ghost")).thenReturn(Optional.empty());
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "ghost")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.patch("ghost",
                 new PatchFlagCommand(null, null, null, null, null, null, null)))
+                .isInstanceOf(FeatureFlagNotFoundException.class);
+    }
+
+    // ── ENVIRONMENT ───────────────────────────────────────────────────────────
+
+    @Test
+    void shouldChangeTheEnvironmentAndPublishToggledEvent() {
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag"))
+                .thenReturn(Optional.of(booleanFlag(1L, "my-flag", "billing", true)));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var changed = service.setEnvironmentState("my-flag", "dev", true);
+
+        assertThat(changed.getEnvironments()).isEqualTo(Map.of("dev", true, "staging", false, "prod", true));
+        verify(applicationEvents).publishEvent(new FlagStateChanged(changed, false));
+        verify(eventPublisher).publish(changed, FlagAction.TOGGLED, ACTOR_ID);
+    }
+
+    @Test
+    void shouldPublishNothingWhenTheEnvironmentIsAlreadyInTheRequestedState() {
+        var flag = booleanFlag(1L, "my-flag", "billing", true);
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag")).thenReturn(Optional.of(flag));
+
+        assertThat(service.setEnvironmentState("my-flag", "prod", true)).isEqualTo(flag);
+
+        verify(repository, never()).save(any());
+        verifyNoInteractions(applicationEvents, eventPublisher);
+    }
+
+    @Test
+    void shouldThrowWhenTheEnvironmentIsUnknown() {
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag"))
+                .thenReturn(Optional.of(booleanFlag(1L, "my-flag", "billing", true)));
+
+        assertThatThrownBy(() -> service.setEnvironmentState("my-flag", "prd", true))
+                .isInstanceOf(FeatureFlagNotFoundException.class).hasMessageContaining("prd");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowWhenChangingTheEnvironmentOfANonExistentFlag() {
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "ghost")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.setEnvironmentState("ghost", "dev", true))
                 .isInstanceOf(FeatureFlagNotFoundException.class);
     }
 

@@ -10,8 +10,8 @@ import cassio.featureflags.domain.FeatureFlag;
 import cassio.featureflags.domain.FlagAction;
 import cassio.featureflags.domain.exception.FeatureFlagAlreadyExistsException;
 import cassio.featureflags.domain.exception.FeatureFlagNotFoundException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,12 +22,21 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FeatureFlagService implements FeatureFlagUseCase {
 
     private final FeatureFlagRepository repository;
     private final FlagEventPublisher eventPublisher;
     private final ApplicationEventPublisher applicationEvents;
+    private final List<String> environments;
+
+    public FeatureFlagService(FeatureFlagRepository repository, FlagEventPublisher eventPublisher,
+                              ApplicationEventPublisher applicationEvents,
+                              @Value("${feature-flag.environments}") List<String> environments) {
+        this.repository = repository;
+        this.eventPublisher = eventPublisher;
+        this.applicationEvents = applicationEvents;
+        this.environments = environments;
+    }
 
     @Override
     @Transactional
@@ -65,7 +74,7 @@ public class FeatureFlagService implements FeatureFlagUseCase {
     public FeatureFlag patch(String key, PatchFlagCommand command) {
         log.debug("Looking up flag for patch [key={}]", key);
 
-        var flag = repository.findByFlagName(TenantContext.getWorkspaceId(), key)
+        var flag = repository.findByFlagNameForUpdate(TenantContext.getWorkspaceId(), key)
                 .orElseThrow(() -> {
                     log.warn("Flag not found for patch [key={}]", key);
                     return FeatureFlagNotFoundException.notFound(key);
@@ -80,6 +89,35 @@ public class FeatureFlagService implements FeatureFlagUseCase {
 
         applicationEvents.publishEvent(new FlagStateChanged(updatedFlag, false));
         eventPublisher.publish(updatedFlag, enabledChanged ? FlagAction.TOGGLED : FlagAction.UPDATED, TenantContext.getUserId());
+        return updatedFlag;
+    }
+
+    @Override
+    @Transactional
+    public FeatureFlag setEnvironmentState(String key, String env, boolean enabled) {
+        log.debug("Looking up flag for environment change [key={}, env={}, enabled={}]", key, env, enabled);
+
+        var flag = repository.findByFlagNameForUpdate(TenantContext.getWorkspaceId(), key)
+                .orElseThrow(() -> {
+                    log.warn("Flag not found for environment change [key={}, env={}]", key, env);
+                    return FeatureFlagNotFoundException.notFound(key);
+                });
+
+        if (!environments.contains(env) && !flag.hasEnvironment(env)) {
+            log.warn("Environment not found [key={}, env={}]", key, env);
+            throw FeatureFlagNotFoundException.environmentNotFound(env);
+        }
+
+        if (flag.resolveActiveState(env) == enabled) {
+            log.debug("Environment already in the requested state [key={}, env={}, enabled={}]", key, env, enabled);
+            return flag;
+        }
+
+        var updatedFlag = repository.save(flag.withEnvironmentState(env, enabled, environments));
+        log.debug("Flag environment changed [key={}, env={}, enabled={}]", key, env, enabled);
+
+        applicationEvents.publishEvent(new FlagStateChanged(updatedFlag, false));
+        eventPublisher.publish(updatedFlag, FlagAction.TOGGLED, TenantContext.getUserId());
         return updatedFlag;
     }
 

@@ -13,6 +13,8 @@ public interface FeatureFlagRepository {
 
     Optional<FeatureFlag> findByFlagName(UUID workspaceId, String flagName);
 
+    Optional<FeatureFlag> findByFlagNameForUpdate(UUID workspaceId, String flagName);
+
     boolean existsByFlagName(UUID workspaceId, String flagName);
 
     void delete(FeatureFlag flag);

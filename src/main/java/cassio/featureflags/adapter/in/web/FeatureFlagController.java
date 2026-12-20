@@ -1,6 +1,7 @@
 package cassio.featureflags.adapter.in.web;
 
 import cassio.featureflags.adapter.in.web.request.CreateFlagRequest;
+import cassio.featureflags.adapter.in.web.request.EnvironmentStateRequest;
 import cassio.featureflags.adapter.in.web.request.EvaluateBatchRequest;
 import cassio.featureflags.adapter.in.web.request.PatchFlagRequest;
 import cassio.featureflags.adapter.in.web.response.EvaluationResponse;
@@ -72,6 +73,19 @@ public class FeatureFlagController {
                         request.owner(), request.expiresAt(),
                         request.enabled())));
         log.info("Flag patched [key={}]", key);
+        return ResponseEntity.ok(response);
+    }
+
+    @MinimumRole(WorkspaceRole.EDITOR)
+    @PutMapping("/flags/{key}/environments/{env}")
+    public ResponseEntity<FeatureFlagResponse> setEnvironmentState(
+            @PathVariable String key,
+            @PathVariable String env,
+            @RequestBody EnvironmentStateRequest request) {
+        log.info("Changing flag environment [key={}, env={}, enabled={}]", key, env, request.enabled());
+        FeatureFlagResponse response = FeatureFlagResponse.from(
+                useCase.setEnvironmentState(key, env, request.enabled()));
+        log.info("Flag environment set [key={}, env={}, enabled={}]", key, env, request.enabled());
         return ResponseEntity.ok(response);
     }
 
