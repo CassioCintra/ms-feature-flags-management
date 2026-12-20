@@ -187,6 +187,10 @@ src/main/java/cassio/featureflags/
         └── messaging/    # Kafka producer
 ```
 
+## No cluster
+
+As variáveis que não são segredo ficam em `k8s/common.env` e são publicadas junto com a imagem. Para mudar só um valor, use um commit `fix` ou `feat`; os outros tipos não geram versão. Senhas e secrets vêm dos Secrets do cluster.
+
 ## Testes
 
 ```bash
