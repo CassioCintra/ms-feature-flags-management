@@ -92,9 +92,11 @@ Content-Type: application/json
   },
   "tags": ["payments", "checkout"],
   "owner": "payments-team",
-  "expiresAt": "2026-09-01"
+  "expiresAt": "2099-09-01"
 }
 ```
+
+> `expiresAt` é só um lembrete de quando remover a flag do código e não pode ser uma data que já passou: a resposta é 400.
 
 > Todos os ambientes nascem desativados (`false`) independente do payload enviado. A ativação é feita por ambiente, com `PUT /flags/{key}/environments/{env}`.
 

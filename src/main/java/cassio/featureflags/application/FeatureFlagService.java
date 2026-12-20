@@ -8,6 +8,7 @@ import cassio.featureflags.domain.EvaluationContext;
 import cassio.featureflags.domain.EvaluationResult;
 import cassio.featureflags.domain.FeatureFlag;
 import cassio.featureflags.domain.FlagAction;
+import cassio.featureflags.domain.exception.ExpirationInThePastException;
 import cassio.featureflags.domain.exception.FeatureFlagAlreadyExistsException;
 import cassio.featureflags.domain.exception.FeatureFlagNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -16,13 +17,18 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 public class FeatureFlagService implements FeatureFlagUseCase {
+
+    private static final ZoneOffset LAST_TIME_ZONE_TO_CHANGE_DAY = ZoneOffset.ofHours(-12);
 
     private final FeatureFlagRepository repository;
     private final FlagEventPublisher eventPublisher;
@@ -41,6 +47,7 @@ public class FeatureFlagService implements FeatureFlagUseCase {
     @Override
     @Transactional
     public FeatureFlag create(CreateFlagCommand command) {
+        requireExpirationNotPassed(command.flagName(), command.expiresAt());
         log.debug("Checking existence [flagName={}]", command.flagName());
 
         if (repository.existsByFlagName(TenantContext.getWorkspaceId(), command.flagName())) {
@@ -79,6 +86,10 @@ public class FeatureFlagService implements FeatureFlagUseCase {
                     log.warn("Flag not found for patch [key={}]", key);
                     return FeatureFlagNotFoundException.notFound(key);
                 });
+
+        if (!Objects.equals(command.expiresAt(), flag.getExpiresAt())) {
+            requireExpirationNotPassed(key, command.expiresAt());
+        }
 
         var builder = patchFlagFields(command, flag);
 
@@ -129,6 +140,12 @@ public class FeatureFlagService implements FeatureFlagUseCase {
         if (onlyInactiveSwitchesChanged || !updated.hasSameDetailsAs(previous)) {
             eventPublisher.publish(updated, FlagAction.UPDATED, actorId);
         }
+    }
+
+    private static void requireExpirationNotPassed(String key, LocalDate expiresAt) {
+        if (expiresAt == null || !expiresAt.isBefore(LocalDate.now(LAST_TIME_ZONE_TO_CHANGE_DAY))) return;
+        log.warn("Expiration date already passed [key={}, expiresAt={}]", key, expiresAt);
+        throw new ExpirationInThePastException();
     }
 
     private static Map<String, Boolean> disableAll(Map<String, Boolean> environments) {

@@ -12,6 +12,7 @@ import cassio.featureflags.application.port.in.FeatureFlagUseCase.ServiceInfo;
 import cassio.featureflags.domain.EvaluationResult;
 import cassio.featureflags.domain.FeatureFlag;
 import cassio.featureflags.domain.FlagType;
+import cassio.featureflags.domain.exception.ExpirationInThePastException;
 import cassio.featureflags.domain.exception.FeatureFlagAlreadyExistsException;
 import cassio.featureflags.domain.exception.FeatureFlagNotFoundException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -144,6 +145,19 @@ class FeatureFlagControllerTest {
                                         Map.of(), List.of(), null, null))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void shouldReturn400WhenTheExpirationHasAlreadyPassed() throws Exception {
+        when(useCase.create(any())).thenThrow(new ExpirationInThePastException());
+
+        mockMvc.perform(post("/flags")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"flagName": "old", "serviceName": "svc", "expiresAt": "2020-01-01"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The expiration date has already passed."));
     }
 
     // ── GET /flags ────────────────────────────────────────────────────────────

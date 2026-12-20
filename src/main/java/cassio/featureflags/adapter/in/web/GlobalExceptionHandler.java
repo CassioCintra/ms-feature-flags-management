@@ -1,6 +1,7 @@
 package cassio.featureflags.adapter.in.web;
 
 import cassio.featureflags.adapter.in.web.response.ErrorResponse;
+import cassio.featureflags.domain.exception.ExpirationInThePastException;
 import cassio.featureflags.domain.exception.FeatureFlagAlreadyExistsException;
 import cassio.featureflags.domain.exception.FeatureFlagNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,6 +32,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI()));
+    }
+
+    @ExceptionHandler(ExpirationInThePastException.class)
+    public ResponseEntity<ErrorResponse> handleExpirationInThePast(ExpirationInThePastException ex, HttpServletRequest request) {
+        log.warn("Expiration refused [uri={}, message={}]", request.getRequestURI(), ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI()));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class})
