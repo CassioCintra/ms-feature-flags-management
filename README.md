@@ -64,7 +64,8 @@ Todas as rotas exigem JWT válido no header `Authorization: Bearer <token>`, com
 |----------|-----------------------------|------------------------------------------------|
 | `POST`   | `/flags`                    | Cria uma flag                                  |
 | `GET`    | `/flags`                    | Lista flags com filtros                        |
-| `PATCH`  | `/flags/{key}`              | Atualiza campos ou ativa/desativa por ambiente |
+| `PATCH`  | `/flags/{key}`              | Atualiza campos, a chave geral ou a lista inteira de ambientes |
+| `PUT`    | `/flags/{key}/environments/{env}` | Liga ou desliga a flag em um ambiente, sem mexer nos outros |
 | `DELETE` | `/flags/{key}`              | Remove uma flag                                |
 | `GET`    | `/flags/{key}/evaluate`     | Avalia uma flag para um contexto               |
 | `POST`   | `/flags/evaluate-batch`     | Avalia múltiplas flags (usado pelo SDK)        |
@@ -95,22 +96,22 @@ Content-Type: application/json
 }
 ```
 
-> Todos os ambientes nascem desativados (`false`) independente do payload enviado. A ativação por ambiente é feita via `PATCH`.
+> Todos os ambientes nascem desativados (`false`) independente do payload enviado. A ativação é feita por ambiente, com `PUT /flags/{key}/environments/{env}`.
 
 **Ativar em um ambiente**
 
 ```http
-PATCH /feature-flag/v1/flags/checkout_v2
+PUT /feature-flag/v1/flags/checkout_v2/environments/dev
 Content-Type: application/json
 
 {
-  "environments": {
-    "dev": true,
-    "staging": true,
-    "prod": false
-  }
+  "enabled": true
 }
 ```
+
+Os outros ambientes continuam como estão para as aplicações. Se a chave geral (`enabled`) estiver desligada, ela liga junto, e só o ambiente pedido fica ativo. Um ambiente desconhecido responde 404.
+
+Para desligar a flag em todos os ambientes de uma vez, envie `{"enabled": false}` no `PATCH /flags/{key}`.
 
 **Avaliar flag**
 

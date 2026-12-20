@@ -28,6 +28,11 @@ public class FeatureFlagPersistenceAdapter implements FeatureFlagRepository {
     }
 
     @Override
+    public Optional<FeatureFlag> findByFlagNameForUpdate(UUID workspaceId, String flagName) {
+        return jpaRepository.findForUpdateByWorkspaceIdAndFlagName(workspaceId, flagName).map(FeatureFlagEntity::toDomain);
+    }
+
+    @Override
     public boolean existsByFlagName(UUID workspaceId, String flagName) {
         return jpaRepository.existsByWorkspaceIdAndFlagName(workspaceId, flagName);
     }

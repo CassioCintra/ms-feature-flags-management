@@ -2,7 +2,9 @@ package cassio.featureflags.adapter.out.persistence;
 
 import cassio.featureflags.adapter.out.persistence.entity.FeatureFlagEntity;
 import cassio.featureflags.domain.FlagType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +15,9 @@ import java.util.UUID;
 interface FeatureFlagJpaRepository extends JpaRepository<FeatureFlagEntity, Long> {
 
     Optional<FeatureFlagEntity> findByWorkspaceIdAndFlagName(UUID workspaceId, String flagName);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<FeatureFlagEntity> findForUpdateByWorkspaceIdAndFlagName(UUID workspaceId, String flagName);
 
     boolean existsByWorkspaceIdAndFlagName(UUID workspaceId, String flagName);
 

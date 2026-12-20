@@ -90,6 +90,7 @@ class FeatureFlagControllerTest {
         return Stream.of(
                 post("/flags").contentType(MediaType.APPLICATION_JSON).content("{\"flagName\":\"f\",\"serviceName\":\"s\",\"type\":\"BOOLEAN\"}"),
                 patch("/flags/f").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"),
+                put("/flags/f/environments/dev").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"),
                 delete("/flags/f"));
     }
 
@@ -392,5 +393,24 @@ class FeatureFlagControllerTest {
         mockMvc.perform(put("/flags"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.status").value(405));
+    }
+
+    @Test
+    void shouldChangeTheStateOfOneEnvironment() throws Exception {
+        when(useCase.setEnvironmentState("my-flag", "dev", false))
+                .thenReturn(flag(1L, "my-flag", "billing", FlagType.BOOLEAN, true));
+
+        mockMvc.perform(put("/flags/my-flag/environments/dev")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flagName").value("my-flag"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"enabled\":null}"})
+    void shouldReturn400WhenTheEnvironmentStateIsMissing(String body) throws Exception {
+        mockMvc.perform(put("/flags/my-flag/environments/dev").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(useCase);
     }
 }

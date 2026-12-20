@@ -15,6 +15,8 @@ public interface FeatureFlagUseCase {
 
     FeatureFlag patch(String key, PatchFlagCommand command);
 
+    FeatureFlag setEnvironmentState(String key, String env, boolean enabled);
+
     void delete(String key);
 
     List<FeatureFlag> listFlags(ListFlagsQuery query);
