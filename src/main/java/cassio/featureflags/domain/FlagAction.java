@@ -3,6 +3,7 @@ package cassio.featureflags.domain;
 public enum FlagAction {
     CREATED,
     UPDATED,
-    TOGGLED,
+    ENABLED,
+    DISABLED,
     DELETED
 }

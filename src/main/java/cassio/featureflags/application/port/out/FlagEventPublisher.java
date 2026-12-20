@@ -6,4 +6,6 @@ import cassio.featureflags.domain.FlagAction;
 public interface FlagEventPublisher {
 
     void publish(FeatureFlag flag, FlagAction action, String actorId);
+
+    void publishEnvironmentChange(FeatureFlag flag, String env, boolean active, String actorId);
 }
