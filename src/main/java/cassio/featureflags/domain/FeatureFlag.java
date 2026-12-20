@@ -7,8 +7,13 @@ import lombok.With;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 
 @Getter
@@ -28,16 +33,41 @@ public class FeatureFlag {
     private final LocalDate expiresAt;
     private final boolean enabled;
 
-    public FeatureFlag toggleEnabled(boolean enabled) {
-        return this.withEnabled(enabled);
-    }
-
     public FeatureFlag withEnvironmentState(String env, boolean active, Collection<String> knownEnvironments) {
         var states = new HashMap<String, Boolean>();
         knownEnvironments.forEach(known -> states.put(known, resolveActiveState(known)));
         if (environments != null) environments.keySet().forEach(own -> states.put(own, resolveActiveState(own)));
         states.put(env, active);
         return toBuilder().environments(states).enabled(enabled || active).build();
+    }
+
+    public Map<String, Boolean> environmentChangesSince(FeatureFlag previous, Collection<String> knownEnvironments) {
+        var candidates = new TreeSet<>(knownEnvironments);
+        if (environments != null) candidates.addAll(environments.keySet());
+        if (previous.environments != null) candidates.addAll(previous.environments.keySet());
+
+        var changes = new TreeMap<String, Boolean>();
+        for (var env : candidates) {
+            var active = resolveActiveState(env);
+            if (active != previous.resolveActiveState(env)) changes.put(env, active);
+        }
+        return changes;
+    }
+
+    public boolean hasSameDetailsAs(FeatureFlag other) {
+        return type == other.type
+                && Objects.equals(rollout, other.rollout)
+                && Objects.equals(owner, other.owner)
+                && Objects.equals(expiresAt, other.expiresAt)
+                && tagSet().equals(other.tagSet());
+    }
+
+    public boolean hasSameSwitchesAs(FeatureFlag other) {
+        return enabled == other.enabled && Objects.equals(environments, other.environments);
+    }
+
+    private Set<String> tagSet() {
+        return tags != null ? new HashSet<>(tags) : Set.of();
     }
 
     public boolean hasEnvironment(String env) {

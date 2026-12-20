@@ -155,19 +155,59 @@ class FeatureFlagServiceTest {
         verify(eventPublisher).publish(updated, FlagAction.UPDATED, ACTOR_ID);
     }
 
-    @Test
-    void shouldPatchEnabledAndPublishToggledEvent() {
-        FeatureFlag existing = booleanFlag(1L, "my-flag", "billing", false);
-        FeatureFlag toggled = existing.toggleEnabled(true);
-        PatchFlagCommand cmd = new PatchFlagCommand(null, null, null, null, null, null, true);
-
+    private FeatureFlag patch(FeatureFlag existing, PatchFlagCommand command) {
         when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
-        when(repository.save(any())).thenReturn(toggled);
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        return service.patch("my-flag", command);
+    }
 
-        service.patch("my-flag", cmd);
+    @Test
+    void shouldPublishOneEventForEachEnvironmentThatChanged() {
+        var existing = booleanFlag(1L, "my-flag", "billing", true);
 
-        verify(applicationEvents).publishEvent(new FlagStateChanged(toggled, false));
-        verify(eventPublisher).publish(toggled, FlagAction.TOGGLED, ACTOR_ID);
+        var patched = patch(existing, new PatchFlagCommand(null, null,
+                Map.of("dev", true, "staging", false, "prod", false), null, null, null, null));
+
+        verify(eventPublisher).publishEnvironmentChange(patched, "dev", true, ACTOR_ID);
+        verify(eventPublisher).publishEnvironmentChange(patched, "prod", false, ACTOR_ID);
+        verifyNoMoreInteractions(eventPublisher);
+    }
+
+    @Test
+    void shouldPublishOnlyTheEnvironmentsThatTheGeneralSwitchAffects() {
+        var patched = patch(booleanFlag(1L, "my-flag", "billing", false),
+                new PatchFlagCommand(null, null, null, null, null, null, true));
+
+        verify(applicationEvents).publishEvent(new FlagStateChanged(patched, false));
+        verify(eventPublisher).publishEnvironmentChange(patched, "prod", true, ACTOR_ID);
+        verifyNoMoreInteractions(eventPublisher);
+    }
+
+    @Test
+    void shouldPublishBothKindsOfEventWhenDetailsAndEnvironmentsChange() {
+        var patched = patch(booleanFlag(1L, "my-flag", "billing", true),
+                new PatchFlagCommand(null, null, null, null, "ana", null, false));
+
+        verify(eventPublisher).publishEnvironmentChange(patched, "prod", false, ACTOR_ID);
+        verify(eventPublisher).publish(patched, FlagAction.UPDATED, ACTOR_ID);
+        verifyNoMoreInteractions(eventPublisher);
+    }
+
+    @Test
+    void shouldPublishUpdatedWhenOnlyInactiveSwitchesChange() {
+        var patched = patch(booleanFlag(1L, "my-flag", "billing", false),
+                new PatchFlagCommand(null, null, Map.of("dev", true), null, null, null, null));
+
+        verify(eventPublisher).publish(patched, FlagAction.UPDATED, ACTOR_ID);
+        verifyNoMoreInteractions(eventPublisher);
+    }
+
+    @Test
+    void shouldPublishNothingWhenThePatchChangesNothing() {
+        patch(booleanFlag(1L, "my-flag", "billing", true),
+                new PatchFlagCommand(FlagType.BOOLEAN, null, Map.of("prod", true), List.of(), null, null, true));
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -182,7 +222,7 @@ class FeatureFlagServiceTest {
     // ── ENVIRONMENT ───────────────────────────────────────────────────────────
 
     @Test
-    void shouldChangeTheEnvironmentAndPublishToggledEvent() {
+    void shouldChangeTheEnvironmentAndPublishEnabledEvent() {
         when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag"))
                 .thenReturn(Optional.of(booleanFlag(1L, "my-flag", "billing", true)));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -191,7 +231,8 @@ class FeatureFlagServiceTest {
 
         assertThat(changed.getEnvironments()).isEqualTo(Map.of("dev", true, "staging", false, "prod", true));
         verify(applicationEvents).publishEvent(new FlagStateChanged(changed, false));
-        verify(eventPublisher).publish(changed, FlagAction.TOGGLED, ACTOR_ID);
+        verify(eventPublisher).publishEnvironmentChange(changed, "dev", true, ACTOR_ID);
+        verifyNoMoreInteractions(eventPublisher);
     }
 
     @Test

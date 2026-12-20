@@ -7,7 +7,6 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.concurrent.TimeUnit;
 
@@ -22,16 +21,15 @@ public class FlagEventRelay {
     private String topicFlags;
 
     private final FlagEventOutboxRepository outbox;
-    private final KafkaTemplate<String, FlagEvent> kafkaTemplate;
-    private final JsonMapper jsonMapper;
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
     @Scheduled(fixedDelayString = "${feature-flag.kafka.relay-interval}")
     @Transactional
     public void relay() {
         for (var pending : outbox.findTop100ByOrderByIdAsc()) {
             try {
-                var event = jsonMapper.readValue(pending.getPayload(), FlagEvent.class);
-                kafkaTemplate.send(topicFlags, pending.getMessageKey(), event).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                kafkaTemplate.send(topicFlags, pending.getMessageKey(), pending.getPayload())
+                        .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             } catch (Exception ex) {
                 log.warn("Event relay stopped, will retry [outboxId={}, error={}]", pending.getId(), ex.getMessage());
                 return;

@@ -80,15 +80,13 @@ public class FeatureFlagService implements FeatureFlagUseCase {
                     return FeatureFlagNotFoundException.notFound(key);
                 });
 
-        boolean enabledChanged = command.enabled() != null && command.enabled() != flag.isEnabled();
-
         var builder = patchFlagFields(command, flag);
 
         var updatedFlag = repository.save(builder.build());
-        log.debug("Flag patched [key={}, enabledChanged={}]", key, enabledChanged);
+        log.debug("Flag patched [key={}]", key);
 
         applicationEvents.publishEvent(new FlagStateChanged(updatedFlag, false));
-        eventPublisher.publish(updatedFlag, enabledChanged ? FlagAction.TOGGLED : FlagAction.UPDATED, TenantContext.getUserId());
+        publishChanges(flag, updatedFlag);
         return updatedFlag;
     }
 
@@ -117,8 +115,20 @@ public class FeatureFlagService implements FeatureFlagUseCase {
         log.debug("Flag environment changed [key={}, env={}, enabled={}]", key, env, enabled);
 
         applicationEvents.publishEvent(new FlagStateChanged(updatedFlag, false));
-        eventPublisher.publish(updatedFlag, FlagAction.TOGGLED, TenantContext.getUserId());
+        publishChanges(flag, updatedFlag);
         return updatedFlag;
+    }
+
+    private void publishChanges(FeatureFlag previous, FeatureFlag updated) {
+        var actorId = TenantContext.getUserId();
+        var environmentChanges = updated.environmentChangesSince(previous, environments);
+        environmentChanges.forEach((env, active) ->
+                eventPublisher.publishEnvironmentChange(updated, env, active, actorId));
+
+        boolean onlyInactiveSwitchesChanged = environmentChanges.isEmpty() && !updated.hasSameSwitchesAs(previous);
+        if (onlyInactiveSwitchesChanged || !updated.hasSameDetailsAs(previous)) {
+            eventPublisher.publish(updated, FlagAction.UPDATED, actorId);
+        }
     }
 
     private static Map<String, Boolean> disableAll(Map<String, Boolean> environments) {

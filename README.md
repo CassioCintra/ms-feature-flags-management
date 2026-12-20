@@ -157,10 +157,15 @@ Todas as mutações publicam no tópico `flag.events`. O campo `action` distingu
 |-----------|-------------------------------------|
 | `CREATED` | Flag criada                         |
 | `UPDATED` | Metadados atualizados               |
-| `TOGGLED` | Campo `enabled` alterado            |
+| `ENABLED` | Flag passou a valer em um ambiente; o campo `environment` diz qual |
+| `DISABLED` | Flag deixou de valer em um ambiente; o campo `environment` diz qual |
 | `DELETED` | Flag removida                       |
 
-A partition key é `{serviceName}.{flagName}`, garantindo ordem dos eventos por flag.
+Uma alteração gera um evento para cada ambiente que mudou para as aplicações, inclusive quando a mudança vem da chave geral. Se nada mudou, nenhum evento é gerado.
+
+Cada evento traz `eventId`, `occurredAt` e `correlator`, definidos quando a mudança é gravada. Ele é salvo no banco junto com a mudança e enviado em seguida; com o Kafka fora do ar, espera e sai quando ele voltar.
+
+A partition key é `{workspaceId}.{serviceName}.{flagName}`, garantindo ordem dos eventos por flag.
 
 ## Arquitetura
 
