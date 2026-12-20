@@ -12,6 +12,7 @@ import cassio.featureflags.domain.EvaluationResult;
 import cassio.featureflags.domain.FeatureFlag;
 import cassio.featureflags.domain.FlagAction;
 import cassio.featureflags.domain.FlagType;
+import cassio.featureflags.domain.exception.ExpirationInThePastException;
 import cassio.featureflags.domain.exception.FeatureFlagAlreadyExistsException;
 import cassio.featureflags.domain.exception.FeatureFlagNotFoundException;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,13 +81,13 @@ class FeatureFlagServiceTest {
         CreateFlagCommand cmd = new CreateFlagCommand(
                 "checkout_v2", "billing", FlagType.ROLLOUT, 30,
                 Map.of("production", true, "staging", true), List.of("payments"), "payments-team",
-                LocalDate.of(2026, 9, 1));
+                LocalDate.of(2099, 9, 1));
 
         FeatureFlag saved = FeatureFlag.builder()
                 .id(1L).flagName("checkout_v2").serviceName("billing")
                 .type(FlagType.ROLLOUT).rollout(30)
                 .environments(Map.of("production", false, "staging", false)).tags(List.of("payments"))
-                .owner("payments-team").expiresAt(LocalDate.of(2026, 9, 1))
+                .owner("payments-team").expiresAt(LocalDate.of(2099, 9, 1))
                 .enabled(false).build();
 
         when(repository.existsByFlagName(WORKSPACE, "checkout_v2")).thenReturn(false);
@@ -159,6 +161,50 @@ class FeatureFlagServiceTest {
         when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag")).thenReturn(Optional.of(existing));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         return service.patch("my-flag", command);
+    }
+
+    private static LocalDate yesterdayEverywhere() {
+        return LocalDate.now(ZoneOffset.ofHours(-12)).minusDays(1);
+    }
+
+    @Test
+    void shouldRefuseToCreateAFlagThatHasAlreadyExpired() {
+        var command = new CreateFlagCommand("old", "billing", FlagType.BOOLEAN, null,
+                Map.of(), List.of(), null, yesterdayEverywhere());
+
+        assertThatThrownBy(() -> service.create(command)).isInstanceOf(ExpirationInThePastException.class);
+
+        verifyNoInteractions(repository, eventPublisher);
+    }
+
+    @Test
+    void shouldRefuseToMoveTheExpirationToThePast() {
+        when(repository.findByFlagNameForUpdate(WORKSPACE, "my-flag"))
+                .thenReturn(Optional.of(booleanFlag(1L, "my-flag", "billing", true)));
+        var command = new PatchFlagCommand(null, null, null, null, null, yesterdayEverywhere(), null);
+
+        assertThatThrownBy(() -> service.patch("my-flag", command)).isInstanceOf(ExpirationInThePastException.class);
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void shouldAcceptTheExpirationOfTodayInTheTimeZoneOfThePerson() {
+        var today = LocalDate.now(ZoneOffset.ofHours(-12));
+
+        var patched = patch(booleanFlag(1L, "my-flag", "billing", true),
+                new PatchFlagCommand(null, null, null, null, null, today, null));
+
+        assertThat(patched.getExpiresAt()).isEqualTo(today);
+    }
+
+    @Test
+    void shouldKeepEditingAFlagThatHasExpired() {
+        var expired = booleanFlag(1L, "my-flag", "billing", true).toBuilder().expiresAt(yesterdayEverywhere()).build();
+
+        var patched = patch(expired, new PatchFlagCommand(null, null, null, null, "ana", expired.getExpiresAt(), null));
+
+        assertThat(patched.getOwner()).isEqualTo("ana");
     }
 
     @Test
