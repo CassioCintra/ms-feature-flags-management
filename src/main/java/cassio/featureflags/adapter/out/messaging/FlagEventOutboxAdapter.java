@@ -1,5 +1,6 @@
 package cassio.featureflags.adapter.out.messaging;
 
+import cassio.featureflags.application.TenantContext;
 import cassio.featureflags.adapter.in.web.filter.CorrelatorFilter;
 import cassio.featureflags.application.port.out.FlagEventPublisher;
 import cassio.featureflags.domain.FeatureFlag;
@@ -43,6 +44,7 @@ public class FlagEventOutboxAdapter implements FlagEventPublisher {
                 .eventId(UUID.randomUUID())
                 .occurredAt(Instant.now())
                 .correlator(MDC.get(CorrelatorFilter.MDC_KEY))
+                .actorName(TenantContext.getUserName())
                 .build();
         var key = event.workspaceId() + "." + event.serviceName() + "." + event.flagName();
         outbox.save(new FlagEventOutboxEntity(key, jsonMapper.writeValueAsString(event)));
