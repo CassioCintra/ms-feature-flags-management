@@ -29,7 +29,8 @@ public record FlagEvent(
         LocalDate expiresAt,
         boolean enabled,
         FlagAction action,
-        String actorId
+        String actorId,
+        String actorName
 ) {
     static FlagEventBuilder of(FeatureFlag flag) {
         return builder()

@@ -1,5 +1,6 @@
 package cassio.featureflags.adapter.out.messaging;
 
+import cassio.featureflags.application.TenantContext;
 import cassio.featureflags.TestcontainersConfiguration;
 import cassio.featureflags.domain.FeatureFlag;
 import cassio.featureflags.domain.FlagAction;
@@ -53,8 +54,13 @@ class FlagEventOutboxAdapterTest {
     @Test
     void shouldStoreTheEventInTheOutboxInsteadOfSendingIt() {
         MDC.put("correlator", "my-correlator");
+        TenantContext.set("user-123", "ana@example.com", "Ana Lima", WORKSPACE);
 
-        adapter.publish(FLAG, FlagAction.CREATED, "user-123");
+        try {
+            adapter.publish(FLAG, FlagAction.CREATED, "user-123");
+        } finally {
+            TenantContext.clear();
+        }
 
         var stored = outbox.findAll();
         assertThat(stored).hasSize(1);
@@ -64,7 +70,7 @@ class FlagEventOutboxAdapterTest {
         assertThat(event.occurredAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
         assertThat(event.correlator()).isEqualTo("my-correlator");
         assertThat(event).usingRecursiveComparison().ignoringFields("eventId", "occurredAt", "correlator")
-                .isEqualTo(FlagEvent.of(FLAG).action(FlagAction.CREATED).actorId("user-123").build());
+                .isEqualTo(FlagEvent.of(FLAG).action(FlagAction.CREATED).actorId("user-123").actorName("Ana Lima").build());
     }
 
     @Test
