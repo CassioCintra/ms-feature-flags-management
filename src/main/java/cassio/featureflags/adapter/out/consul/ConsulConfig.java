@@ -1,5 +1,6 @@
 package cassio.featureflags.adapter.out.consul;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,12 +30,13 @@ public class ConsulConfig {
     public ConsulClient consulClient(@Value("${feature-flag.consul.url}") String url,
                                      @Value("${feature-flag.consul.auth-method}") String authMethod,
                                      @Value("${feature-flag.consul.client-registration-id}") String registrationId,
-                                     OAuth2AuthorizedClientManager authorizedClientManager) {
+                                     OAuth2AuthorizedClientManager authorizedClientManager,
+                                     ObservationRegistry observationRegistry) {
         var request = OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
                 .principal("ms-feature-flags-management")
                 .build();
 
-        return new ConsulClient(RestClient.builder().baseUrl(url).build(), authMethod, () -> {
+        return new ConsulClient(RestClient.builder().observationRegistry(observationRegistry).baseUrl(url).build(), authMethod, () -> {
             var client = authorizedClientManager.authorize(request);
             if (client == null) {
                 throw new IllegalStateException("Could not obtain a token for client registration '" + registrationId + "'");
