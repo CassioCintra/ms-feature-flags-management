@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,11 +27,14 @@ class MetricsEndpointTest {
     @Test
     void shouldExposeMetricsWithoutToken() throws Exception {
         mockMvc.perform(get("/actuator/health"));
+        mockMvc.perform(get("/flags"));
 
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("jvm_memory_used_bytes{application=\"ms-feature-flags-management\"")))
                 .andExpect(content().string(containsString("hikaricp_connections_active")))
-                .andExpect(content().string(containsString("http_server_requests_seconds_bucket")));
+                .andExpect(content().string(containsString("http_server_requests_seconds_bucket")))
+                .andExpect(content().string(not(containsString("uri=\"/actuator"))))
+                .andExpect(content().string(not(containsString("tasks_scheduled_execution"))));
     }
 }
