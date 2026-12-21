@@ -18,16 +18,17 @@ class CorrelatorFilterTest {
 
     CorrelatorFilter sut = new CorrelatorFilter();
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"/feature-flag/v1/actuator/health", "/feature-flag/v1/actuator/prometheus"})
     @ExtendWith(OutputCaptureExtension.class)
-    void shouldNotLogHealthChecks(CapturedOutput output) throws Exception {
-        sut.doFilter(requestTo("/feature-flag/v1/actuator/health"), new MockHttpServletResponse(), new MockFilterChain());
+    void shouldNotLogMonitoringRequests(String uri, CapturedOutput output) throws Exception {
+        sut.doFilter(requestTo(uri), new MockHttpServletResponse(), new MockFilterChain());
 
-        assertThat(output).doesNotContain("/actuator/health");
+        assertThat(output).doesNotContain("/actuator/");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/feature-flag/v1/any/actuator/health", "/feature-flag/v1/actuator/health/other", "/feature-flag/v1/any"})
+    @ValueSource(strings = {"/feature-flag/v1/any/actuator/health", "/feature-flag/v1/actuator/health/other", "/feature-flag/v1/actuator/prometheus/other", "/feature-flag/v1/any"})
     @ExtendWith(OutputCaptureExtension.class)
     void shouldLogOtherRequests(String uri, CapturedOutput output) throws Exception {
         sut.doFilter(requestTo(uri), new MockHttpServletResponse(), new MockFilterChain());
